@@ -160,10 +160,6 @@ const UnscheduleTaskSchema = z.object({
     ),
 });
 
-const DeleteTaskSchema = z.object({
-  id: z.string().describe("Task UUID to delete"),
-});
-
 const AddEventSchema = z.object({
   title: z.string().describe("Event title (required)"),
   calendar_id: z
@@ -339,15 +335,6 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
         properties: {
           id: { type: "string", description: "Task UUID" },
         },
-        required: ["id"],
-      },
-    },
-    {
-      name: "delete-task",
-      description: "Delete a task (soft delete)",
-      inputSchema: {
-        type: "object",
-        properties: { id: { type: "string", description: "Task UUID" } },
         required: ["id"],
       },
     },
@@ -663,14 +650,6 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
               text: `Marked done: "${result[0]?.title}"`,
             },
           ],
-        };
-      }
-
-      case "delete-task": {
-        const { id } = DeleteTaskSchema.parse(args);
-        const result = await client.deleteTask(id);
-        return {
-          content: [{ type: "text", text: `Deleted: "${result[0]?.title}" (ID: ${id})` }],
         };
       }
 

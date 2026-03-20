@@ -525,21 +525,6 @@ export class AkiflowClient {
     return result.map((t) => (t.title ? t : { ...existing, ...t }));
   }
 
-  /**
-   * Delete a task (soft delete via deleted_at).
-   */
-  async deleteTask(taskId: string): Promise<Task[]> {
-    const existing = await this.getTaskById(taskId);
-    if (!existing) {
-      throw new Error(`Task not found: ${taskId}`);
-    }
-    const now = new Date().toISOString();
-    const raw = await this.request("PATCH", this.TASKS_URL, [
-      { id: taskId, trashed_at: now, global_updated_at: now },
-    ]);
-    const result: Task[] = Array.isArray(raw) ? raw : (raw as any)?.data ?? [];
-    return result.map((t) => (t.title ? t : { ...existing, ...t }));
-  }
 
   /**
    * Get all projects (labels)
