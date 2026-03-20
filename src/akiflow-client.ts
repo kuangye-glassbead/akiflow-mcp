@@ -459,7 +459,20 @@ export class AkiflowClient {
       ...(task.listId && { listId: task.listId }),
     };
 
-    return this.request("PATCH", this.TASKS_URL, [newTask]);
+    const raw = await this.request("PATCH", this.TASKS_URL, [newTask]);
+    return Array.isArray(raw) ? raw : (raw as any)?.data ?? [newTask];
+  }
+
+  /**
+   * Get a single task by ID. Returns null if not found.
+   */
+  async getTaskById(id: string): Promise<Task | null> {
+    const response = await this.request<{ data: Task[] }>(
+      "GET",
+      `${this.TASKS_URL}?limit=2500`,
+    );
+    const tasks: Task[] = response?.data ?? (Array.isArray(response) ? response : []);
+    return tasks.find((t: Task) => t.id === id) ?? null;
   }
 
   /**
@@ -472,27 +485,60 @@ export class AkiflowClient {
       }
       this.validateTask(task);
     }
-    return this.request("PATCH", this.TASKS_URL, tasks);
+    const raw = await this.request("PATCH", this.TASKS_URL, tasks);
+    return Array.isArray(raw) ? raw : (raw as any)?.data ?? [];
   }
 
   /**
-   * Update a single task
+   * Update a single task. Verifies the task exists first to prevent ghost task creation.
    */
   async updateTask(task: Task): Promise<Task[]> {
+    if (task.id) {
+      const existing = await this.getTaskById(task.id);
+      if (!existing) {
+        throw new Error(
+          `Task not found: ${task.id}. Aborting to prevent ghost task creation.`,
+        );
+      }
+    }
     return this.updateTasks([task]);
   }
 
   /**
-   * Mark task as done
+   * Mark task as done using the full complete payload so task appears in completed history.
    */
   async markTaskDone(taskId: string): Promise<Task[]> {
+    const existing = await this.getTaskById(taskId);
+    if (!existing) {
+      throw new Error(`Task not found: ${taskId}`);
+    }
     const now = new Date().toISOString();
-    return this.updateTask({
-      id: taskId,
-      done: true,
-      done_at: now,
-      global_updated_at: now,
-    });
+    const result = await this.updateTasks([
+      {
+        id: taskId,
+        done: true,
+        done_at: now,
+        global_updated_at: now,
+        content: { ...(existing.content ?? {}), shouldMarkAsDoneRemote: true },
+      },
+    ]);
+    return result.map((t) => (t.title ? t : { ...existing, ...t }));
+  }
+
+  /**
+   * Delete a task (soft delete via deleted_at).
+   */
+  async deleteTask(taskId: string): Promise<Task[]> {
+    const existing = await this.getTaskById(taskId);
+    if (!existing) {
+      throw new Error(`Task not found: ${taskId}`);
+    }
+    const now = new Date().toISOString();
+    const raw = await this.request("PATCH", this.TASKS_URL, [
+      { id: taskId, trashed_at: now, global_updated_at: now },
+    ]);
+    const result: Task[] = Array.isArray(raw) ? raw : (raw as any)?.data ?? [];
+    return result.map((t) => (t.title ? t : { ...existing, ...t }));
   }
 
   /**
